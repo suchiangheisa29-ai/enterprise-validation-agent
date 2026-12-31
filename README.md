@@ -150,11 +150,17 @@ No claim is made about explanation quality.
 
 ## Screenshots
 
-_Placeholder: Validate tab with sample data._
+![Validate tab after running the sample data: 150 rows, 61 violations, 5 not checked, 10 critical](docs/screenshot-dashboard.png)
 
-_Placeholder: an expanded explanation._
+*Validate tab on the sample data, in mock mode.*
 
-_Placeholder: Evals tab._
+![Violations table with severity filter, showing rule, evidence and expected and actual values](docs/screenshot-violations.png)
+
+*Violations table with the severity filter, showing evidence for each finding.*
+
+![Expanded explanation for ROW-002 R1, with suggested fix and source](docs/screenshot-explanation.png)
+
+*An expanded explanation, with its suggested fix and source (template in mock mode).*
 
 ## Limitations
 
