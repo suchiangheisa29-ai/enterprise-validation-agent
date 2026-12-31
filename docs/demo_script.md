@@ -60,14 +60,15 @@ so it shows the code matches the spec, not that it works on real data."
 
 **Scroll to:** the prompt comparison.
 
-**Say:** "For explanations I compare two prompts on 20 cases. That live run is
-not finished: 5 of 20 v1 replies came back before the free endpoint returned
-HTTP 429. So I have no quality numbers yet, and the report says so."
+**Say:** "For explanations I compare two prompts on 20 cases, one pinned model.
+Both scored 100% on schema, IDs and required mentions, judge 5 out of 5. I read
+that as the eval being too easy to separate the prompts, and the judge is the
+same model that wrote the replies, so I am not claiming more than that."
 
 ## 2:45 - Close (15 s)
 
 **Say:** "The point of the design is that the model can fail without changing a
-single pass or fail result. Next is finishing the live eval."
+single pass or fail result. Next is harder eval cases and a human-checked judge."
 
 ## If asked about live mode
 

@@ -31,9 +31,14 @@ both the generator and the rules, so it is not evidence of real-world accuracy.
 To measure that I would need real orders labelled by someone else.
 
 ### 6. What are the live eval results?
-Incomplete. 5 of 20 v1 replies are cached, v2 has none scored, and the run
-stopped on HTTP 429 from a free endpoint. I have no prompt comparison and no
-judge scores, so I claim none.
+Complete on one pinned model, nvidia/nemotron-3.5-super-vl:free via
+OpenRouter: v1 and v2 both 20/20, 100% on schema validity, record and rule
+IDs, must_mention and fix present, zero fallbacks, judge 5.00/5 for both,
+latency about 5.6s vs 6.5s. I do not claim the prompts are equally good:
+perfect scores mean my 20 clean cases could not separate them, and the judge
+is the same model that wrote the explanations, unchecked against human
+grades. Two earlier free models stopped on HTTP 429 from shared upstream
+pools before I switched.
 
 ### 7. How do you handle rate limits?
 A 429 stops further calls at once. The app falls back to templates, and the eval
@@ -55,6 +60,6 @@ model cannot change the pass/fail result and has no tools. It could still write
 a misleading explanation, so the evidence is shown beside it.
 
 ### 10. What would you do next?
-Finish the live eval with one pinned model, test against the real Anthropic API,
+Write harder eval cases that separate the prompts, test against the real Anthropic API,
 test the rules on independently labelled data, and check the judge against human
 grades.

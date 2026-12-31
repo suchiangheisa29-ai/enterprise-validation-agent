@@ -92,7 +92,7 @@ Set `LLM_PROVIDER` in `.env`. Keys live only in `.env`, which is gitignored.
 | Mode | Needs | Explanations come from | Status |
 |---|---|---|---|
 | `mock` (default) | nothing | templates; nothing leaves your machine | tested |
-| `openrouter` | `OPENROUTER_API_KEY`; `OPENROUTER_MODEL` (default `z-ai/glm-5.3:free`) | the chosen OpenRouter model | partial live eval only |
+| `openrouter` | `OPENROUTER_API_KEY`; `OPENROUTER_MODEL` (default `z-ai/glm-5.3:free`) | the chosen OpenRouter model | live eval complete (see below) |
 | `anthropic` | `ANTHROPIC_API_KEY`, `CLAUDE_MODEL` (default `claude-sonnet-5-6`) | Claude | not yet tested against the real API |
 
 A provider with no key falls back to mock mode.
@@ -128,20 +128,27 @@ accuracy on real purchase orders. The generator never imports the rules, and
 labels are written when each defect is injected, but that does not remove the
 shared-spec problem.
 
-### Explanations: live eval is incomplete
+### Explanations: live eval complete
 
 The harness compares two prompts (v1, v2) on 20 fixed cases, then has an LLM
 judge grade the replies.
 
-Current state (`eval/results.md`, 2026-12-31, `liquid/lfm-3-1.7b:free` through
-OpenRouter):
+Result (`eval/results.md`, 2026-12-31, `nvidia/nemotron-3.5-super-vl:free`
+through OpenRouter, one pinned model for both prompts and the judge, 44
+requests, no HTTP errors):
 
-- v1: 5 of 20 replies cached. v2: 0 of 20 scored.
-- The run stopped on **HTTP 429** from the free endpoint.
-- No v1 vs v2 comparison and no judge scores exist yet.
-- Resume is pending. A rerun with the same model reuses the cached replies.
+- v1: 20/20 scored. v2: 20/20 scored.
+- Schema validity, correct record ID, correct rule ID, must_mention and
+  non-empty fix: 100% for both prompts. Fallbacks: 0.
+- LLM judge average: 5.00/5 for both prompts.
+- Average latency: v1 5594 ms, v2 6543 ms.
 
-No claim is made about explanation quality.
+**Read this with care.** Perfect scores mean the eval did not separate the two
+prompts, not that they are equally good on harder input. The cases are clean,
+structured violations whose values can be copied from the input, and the judge
+is the same model that wrote the explanations, unchecked against human grades.
+Earlier free models (`liquid/lfm-3-1.7b:free`, `z-ai/glm-5.3:free`) stopped on
+HTTP 429 from their shared upstream pools.
 
 ## Screenshots
 
@@ -172,7 +179,7 @@ No claim is made about explanation quality.
 
 ## Future work
 
-- Finish the live eval with one pinned model for both prompts.
+- Harder eval cases that separate v1 from v2, and a judge checked against human grades.
 - Test `anthropic` mode against the real API.
 - Test the rules on data labelled by someone who did not write them.
 - Check the GSTIN checksum.

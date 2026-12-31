@@ -53,11 +53,13 @@ spec, not real-world accuracy. The README says this.
 
 ## Status
 - Blocks A-C done. Block D: safety caps, README and docs done.
-- Live eval NOT complete (`eval/results.md`, 2026-12-31,
-  `liquid/lfm-3-1.7b:free`): v1 5/20 cached, v2 0/20, stopped on HTTP 429.
+- Live eval complete (`eval/results.md`, 2026-12-31,
+  `nvidia/nemotron-3.5-super-vl:free`): v1 20/20, v2 20/20, all quality
+  metrics 100%, judge 5.00/5 both. Perfect scores = eval did not separate
+  prompts; judge is same model, unchecked vs human grades.
 - `anthropic` mode is not tested against the real API.
 
 ## Next
-- Resume the live eval with the same pinned model (a router such as
-  `openrouter/free` can switch models and confound v1 vs v2).
+- Harder eval cases; check judge against human grades. Keep one pinned model
+  (a router such as `openrouter/free` can switch models and confound v1 vs v2).
 - Screenshots for the README. Resume bullets.

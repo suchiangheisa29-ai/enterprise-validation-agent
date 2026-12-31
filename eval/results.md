@@ -2,12 +2,11 @@
 
 - Date: 2026-12-31
 - Provider: openrouter
-- Model: liquid/lfm-3-1.7b:free
+- Model: nvidia/nemotron-3.5-super-vl:free
 - Mode: live
-- Requests used in this run: 6 of 44
-- Saved replies: collected up to 2026-12-31, 9 requests in total
-- Cases scored: v1 5/20, v2 0/20, compared on 0
-- API errors: 1 (HTTP 429), run stopped early
+- Requests used in this run: 44 of 44
+- Saved replies: collected up to 2026-12-31, 44 requests in total
+- Cases scored: v1 20/20, v2 20/20, compared on 20
 
 ## Rules vs ground truth
 
@@ -25,32 +24,32 @@
 
 | Metric | v1 | v2 | Flag |
 |---|---|---|---|
-| Schema validity % | n/a | n/a |  |
-| Correct record_id % | n/a | n/a |  |
-| Correct rule_id % | n/a | n/a |  |
-| must_mention hit % | n/a | n/a |  |
-| Fix non-empty % | n/a | n/a |  |
-| Fallback count | n/a | n/a |  |
-| Average latency ms | n/a | n/a | not flagged |
+| Schema validity % | 100.0 | 100.0 |  |
+| Correct record_id % | 100.0 | 100.0 |  |
+| Correct rule_id % | 100.0 | 100.0 |  |
+| must_mention hit % | 100.0 | 100.0 |  |
+| Fix non-empty % | 100.0 | 100.0 |  |
+| Fallback count | 0 | 0 |  |
+| Average latency ms | 5594.1 | 6542.9 | not flagged |
 
-No comparison: a version has no scored cases.
+No regression on the automated metrics.
 
 ## LLM judge (1-5)
 
 | Prompt | Judged | Accuracy | Clarity | Actionability | Average |
 |---|---|---|---|---|---|
-| v1 | not run: no judge reply (stopped, error or not cached) | | | | |
-| v2 | not run: no valid explanations to judge | | | | |
+| v1 | 20 | 5.00 | 5.00 | 5.00 | 5.00 |
+| v2 | 20 | 5.00 | 5.00 | 5.00 | 5.00 |
 
-No judge comparison: scores are missing for a version.
+No judge regression: v2 average is not lower than v1.
 
 ## Models used
 
 | Step | Models that answered |
 |---|---|
-| v1 explanations | liquid/lfm-3-1.7b:free x5 |
-| v2 explanations | none |
-| Judge calls | none |
+| v1 explanations | nvidia/nemotron-3.5-super-vl:free x20 |
+| v2 explanations | nvidia/nemotron-3.5-super-vl:free x20 |
+| Judge calls | nvidia/nemotron-3.5-super-vl:free x4 |
 
 ## Limitations
 
