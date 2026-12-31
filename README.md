@@ -11,6 +11,20 @@ approver. A reviewer needs two things: a check that gives the same answer every
 time, and a readable note on what to fix. This project keeps those two jobs
 apart.
 
+## How to run
+
+```bash
+git clone https://github.com/suchiangheisa29-ai/enterprise-validation-agent.git
+cd enterprise-validation-agent
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+copy .env.example .env
+streamlit run app.py
+```
+
+After copying .env.example to .env, add your OPENROUTER_API_KEY to .env. Then open the local URL Streamlit prints, usually http://localhost:8501. On macOS/Linux, activate with `source .venv/bin/activate` and copy with `cp .env.example .env` instead.
+
 ## Architecture
 
 ```mermaid
