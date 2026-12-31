@@ -12,13 +12,15 @@ from src.rules import RULE_VERSION, load_csv, run_all_rules
 ROOT = Path(__file__).resolve().parent
 SAMPLE = ROOT / "data" / "purchase_orders.csv"
 SEVERITIES = ["critical", "high", "medium"]
+MAX_LIVE = 10  # violations per run sent to a live provider; the rest use templates
 
 
 def validate(data, on_progress=None):
     """Rules first, then explanations, then log the run. `data` is the CSV bytes."""
     table = load_csv(io.BytesIO(data))
     violations, skipped = run_all_rules(table)
-    explanations, meta = agent.explain_violations(violations, on_progress=on_progress)
+    explanations, meta = agent.explain_violations(
+        violations, on_progress=on_progress, max_live=MAX_LIVE)
     db.log_run({
         "input_hash": db.hash_input(data), "row_count": len(table),
         "violation_count": len(violations), "not_checked_count": len(skipped),
@@ -76,6 +78,9 @@ def show_results(result):
     cards[3].metric("Critical", sum(v.severity == "critical" for v in violations))
     st.caption(f"{mode_label(meta['provider'], meta['model'])} | prompt: "
                f"{meta['prompt_version']} | {meta['latency_ms']:.0f} ms")
+    if meta["capped"]:
+        st.warning(f"Live explanations are limited to {MAX_LIVE} per run. {meta['capped']} of "
+                   f"{len(violations)} violations use template text.")
     if meta["fallbacks"]:
         first_error = meta["errors"][0] if meta["errors"] else "invalid replies"
         st.warning(f"{meta['fallbacks']} explanations fell back to templates. {first_error}")
@@ -109,7 +114,8 @@ def validate_tab():
         st.info("Mode: mock. Explanations come from templates; nothing leaves this machine.")
     else:
         st.info(f"{mode_label(provider, model)}. Violation details are sent to this "
-                "provider, one request per violation.")
+                "provider for at most "
+                f"{MAX_LIVE} violations per run. The rest use templates.")
     upload = st.file_uploader("Upload a purchase-order CSV", type="csv")
     if upload is not None and st.button("Validate upload"):
         run_and_store(upload.getvalue())

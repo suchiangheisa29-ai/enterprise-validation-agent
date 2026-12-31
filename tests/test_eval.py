@@ -107,7 +107,8 @@ def test_full_run_uses_44_requests_then_cache(live):
     http = live()
     report, used = run_eval.run()
     assert used == http.count == 44
-    assert len(http.waits) == 43 and max(http.waits) <= agent.CALL_DELAY
+    assert len(http.waits) == 43  # sleep is faked, so each wait is nearly the full delay
+    assert all(9 < wait <= run_eval.EVAL_DELAY == 10 for wait in http.waits)
     assert "| v1 | 20 | 4.00 | 5.00 | 3.00 | 4.00 |" in report
     report, used = run_eval.run()
     assert used == 0 and http.count == 44

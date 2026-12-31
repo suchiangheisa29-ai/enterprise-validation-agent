@@ -108,13 +108,14 @@ class OpenRouterClient:
 
     def __init__(self, key, model):
         self.key, self.model = key, model
+        self.delay = CALL_DELAY  # the eval sets a longer one
         self.requests_made, self.last_latency_ms, self.last_call = 0, 0.0, None
         self.last_model = None  # the model that answered; a router picks one per call
 
     def complete(self, system, user):
         """One request, never retried here. Return the reply text, or '' if unfinished."""
         if self.last_call is not None:
-            time.sleep(max(0.0, CALL_DELAY - (time.monotonic() - self.last_call)))
+            time.sleep(max(0.0, self.delay - (time.monotonic() - self.last_call)))
         body = {"model": self.model, "temperature": 0, "max_tokens": 6000,
                 "reasoning": {"effort": "low"},
                 "messages": [{"role": "system", "content": system},
@@ -193,10 +194,13 @@ def explain_one(client, prompt, violation):
     return None
 
 
-def explain_violations(violations, prompt_version=DEFAULT_PROMPT, client=None, on_progress=None):
+def explain_violations(violations, prompt_version=DEFAULT_PROMPT, client=None, on_progress=None,
+                       max_live=None):
     """Return (explanations, metadata), one explanation per violation, in order.
 
     metadata["sources"] says where each one came from: "llm" or "template".
+    max_live: send only the first N violations to the model, template the rest.
+    Those are counted in metadata["capped"], not in "fallbacks".
     """
     start = time.perf_counter()
     prompt = load_prompt(prompt_version)
@@ -205,7 +209,8 @@ def explain_violations(violations, prompt_version=DEFAULT_PROMPT, client=None, o
     explanations, sources, errors, failures_in_a_row, api_off = [], [], [], 0, False
     for number, violation in enumerate(violations, start=1):
         result = None
-        if client and not api_off:
+        within_cap = max_live is None or number <= max_live
+        if client and not api_off and within_cap:
             try:
                 result = explain_one(client, prompt, violation)
                 failures_in_a_row = 0
@@ -218,6 +223,7 @@ def explain_violations(violations, prompt_version=DEFAULT_PROMPT, client=None, o
         if on_progress:
             on_progress(number, len(violations))
 
+    capped = max(0, len(violations) - max_live) if client and max_live is not None else 0
     metadata = {
         "mode": "live" if client else "mock",
         "provider": client.provider if client else "mock",
@@ -225,7 +231,8 @@ def explain_violations(violations, prompt_version=DEFAULT_PROMPT, client=None, o
         "prompt_version": prompt_version,
         "latency_ms": round((time.perf_counter() - start) * 1000, 1),
         "sources": sources,
-        "fallbacks": sources.count("template") if client else 0,
+        "fallbacks": sources.count("template") - capped if client else 0,
+        "capped": capped,
         "errors": errors,
     }
     return explanations, metadata

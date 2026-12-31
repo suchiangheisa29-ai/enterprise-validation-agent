@@ -1,12 +1,16 @@
 """Run the Streamlit page without a server, always in mock mode."""
+import io
+import json
 import sqlite3
+import urllib.request
 from pathlib import Path
 
 import pytest
 from streamlit.testing.v1 import AppTest
 
 from eval import run_eval
-from src import db
+from src import agent, db
+from src.schemas import Violation
 
 APP = str(Path(__file__).resolve().parents[1] / "app.py")
 
@@ -64,3 +68,30 @@ def test_evals_tab_shows_results_file(page):
     run_eval.RESULTS_PATH.write_text("# Saved results", encoding="utf-8")
     page.run()
     assert any("Saved results" in block.value for block in page.markdown)
+
+
+def test_live_mode_explains_at_most_ten(page, monkeypatch):
+    sent = []
+
+    def reply(request, timeout):  # stands in for OpenRouter, no network
+        violation = Violation(**json.loads(json.loads(request.data)["messages"][1]["content"]))
+        sent.append(violation)
+        text = agent.template_explanation(violation).model_dump_json()
+        body = {"choices": [{"finish_reason": "stop", "message": {"content": text}}]}
+        return io.BytesIO(json.dumps(body).encode("utf-8"))
+
+    monkeypatch.setattr(urllib.request, "urlopen", reply)
+    monkeypatch.setattr(agent.time, "sleep", lambda seconds: None)
+    monkeypatch.setenv("LLM_PROVIDER", "openrouter")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    click(page, "Use sample data")
+    assert len(sent) == 10
+    assert [w.value for w in page.warning] == [
+        "Live explanations are limited to 10 per run. 51 of 61 violations use template text."]
+    sources = list(page.dataframe[0].value["source"])
+    assert sources == ["llm"] * 10 + ["template"] * 51
+
+
+def test_mock_mode_shows_no_cap_warning(page):
+    click(page, "Use sample data")
+    assert not page.warning

@@ -125,3 +125,23 @@ def test_run_is_logged(tmp_path):
     connection = sqlite3.connect(path)
     assert connection.execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 2
     connection.close()
+
+
+def test_max_live_caps_calls_and_templates_the_rest():
+    client = FakeClient(json.dumps(GOOD))
+    results, meta = agent.explain_violations([VIOLATION] * 5, client=client, max_live=2)
+    assert len(client.calls) == 2 and len(results) == 5
+    assert meta["sources"] == ["llm"] * 2 + ["template"] * 3
+    assert meta["capped"] == 3 and meta["fallbacks"] == 0
+
+
+def test_cap_counts_stay_separate_after_an_api_error():
+    client = FakeClient(agent.http_error(429, "slow down"))
+    _, meta = agent.explain_violations([VIOLATION] * 5, client=client, max_live=2)
+    assert len(client.calls) == 1
+    assert meta["fallbacks"] == 2 and meta["capped"] == 3
+
+
+def test_mock_mode_is_never_capped():
+    _, meta = agent.explain_violations([VIOLATION] * 3, max_live=1)
+    assert meta["capped"] == 0 and meta["fallbacks"] == 0

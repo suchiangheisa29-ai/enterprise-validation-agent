@@ -27,6 +27,7 @@ CASES_PATH = EVAL_DIR / "test_cases.json"
 RUBRIC_PATH = EVAL_DIR / "judge_rubric.md"
 VERSIONS = ["v1", "v2"]
 BUDGET = 44  # 20 + 20 cases + 4 judge calls
+EVAL_DELAY = 10.0  # seconds between live calls, to stay under free-tier rate limits
 JUDGE_BATCH = 10
 REGRESSION_POINTS = 2.0
 CRITERIA = ["accuracy", "clarity", "actionability"]
@@ -339,6 +340,8 @@ def run(mock=False, cache_only=False, client=None):
     if provider != "mock":
         if client is None and not cache_only:
             client = agent.make_client()
+        if client:
+            client.delay = EVAL_DELAY  # only the OpenRouter client waits
         session = Session(client, provider, model, CACHE_PATH, cache_only)
     cases = json.loads(CASES_PATH.read_text(encoding="utf-8"))
     replies = {v: get_replies(session, cases, v) for v in VERSIONS}
