@@ -13,6 +13,8 @@ apart.
 
 ## How to run
 
+Developed on Python 3.13.
+
 ```bash
 git clone https://github.com/suchiangheisa29-ai/enterprise-validation-agent.git
 cd enterprise-validation-agent
@@ -23,7 +25,15 @@ copy .env.example .env
 streamlit run app.py
 ```
 
-After copying .env.example to .env, add your OPENROUTER_API_KEY to .env. Then open the local URL Streamlit prints, usually http://localhost:8501. On macOS/Linux, activate with `source .venv/bin/activate` and copy with `cp .env.example .env` instead.
+Add your OPENROUTER_API_KEY to .env after copying. Then open the local URL Streamlit prints, usually http://localhost:8501, and click **Use sample data** to try it. The sample CSV is committed; `data\generate_data.py` rebuilds it (seed 42).
+
+On macOS/Linux, activate with `source .venv/bin/activate` and copy with `cp .env.example .env` instead.
+
+Tests need no API key and make no network calls:
+
+```bash
+python -m pytest -q
+```
 
 ## Architecture
 
@@ -74,35 +84,6 @@ flowchart LR
 | R4 | Quantity x unit price differs from total by more than 0.01 | high |
 | R5 | Delivery date is before the order date | medium |
 | R6 | Recorded total is strictly above 500000 and there is no approver | critical |
-
-## Setup
-
-Windows PowerShell, from the project folder (developed on Python 3.13):
-
-```powershell
-python -m venv .venv
-```
-
-```powershell
-.venv\Scripts\python -m pip install -r requirements.txt
-```
-
-```powershell
-Copy-Item .env.example .env
-```
-
-```powershell
-.venv\Scripts\python -m streamlit run app.py
-```
-
-Click **Use sample data** to try it. The sample CSV is committed;
-`data\generate_data.py` rebuilds it (seed 42).
-
-Tests need no API key and make no network calls:
-
-```powershell
-.venv\Scripts\python -m pytest -q
-```
 
 ## Modes
 
