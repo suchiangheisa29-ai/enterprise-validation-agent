@@ -1,12 +1,13 @@
 import io
 import json
+import sqlite3
 import urllib.error
 import urllib.request
 
 import pytest
 
 from eval import run_eval
-from src import agent
+from src import agent, db
 from src.schemas import Violation
 
 CASES = json.loads(run_eval.CASES_PATH.read_text(encoding="utf-8"))
@@ -15,8 +16,9 @@ CASES = json.loads(run_eval.CASES_PATH.read_text(encoding="utf-8"))
 class FakeHTTP:
     """Replaces urlopen: counts requests and answers like OpenRouter."""
 
-    def __init__(self, fail_after=None, judge_text=None):
+    def __init__(self, fail_after=None, judge_text=None, models=("model-a",)):
         self.count, self.fail_after, self.judge_text = 0, fail_after, judge_text
+        self.models = models
 
     def __call__(self, request, timeout):
         self.count += 1
@@ -31,7 +33,8 @@ class FakeHTTP:
                  for i in sent])
         else:
             text = agent.template_explanation(Violation(**sent)).model_dump_json()
-        body = {"choices": [{"finish_reason": "stop", "message": {"content": text}}]}
+        body = {"model": self.models[(self.count - 1) % len(self.models)],
+                "choices": [{"finish_reason": "stop", "message": {"content": text}}]}
         return io.BytesIO(json.dumps(body).encode("utf-8"))
 
 
@@ -109,6 +112,26 @@ def test_full_run_uses_44_requests_then_cache(live):
     report, used = run_eval.run()
     assert used == 0 and http.count == 44
     assert "44 requests in total" in report
+
+
+def test_returned_model_is_logged_per_response(live):
+    live(models=("model-a", "model-b"))
+    report, _ = run_eval.run()
+    cache = json.loads(run_eval.CACHE_PATH.read_text())
+    assert cache["v1:C01"]["model"] == "model-a" and cache["v1:C02"]["model"] == "model-b"
+    assert "| v1 explanations | model-a x10, model-b x10 |" in report
+    assert "| Judge calls | model-a x2, model-b x2 |" in report
+    assert run_eval.MIXED_WARNING in report
+    connection = sqlite3.connect(db.DB_PATH)
+    logged = connection.execute("SELECT model FROM runs").fetchall()
+    connection.close()
+    assert logged == [("model-a, model-b",)] * 2
+
+
+def test_one_model_gives_no_mixed_warning(live):
+    live()
+    report, _ = run_eval.run()
+    assert "model-a x20" in report and run_eval.MIXED_WARNING not in report
 
 
 def test_cache_only_makes_no_calls(live):

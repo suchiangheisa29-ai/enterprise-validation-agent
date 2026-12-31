@@ -109,6 +109,7 @@ class OpenRouterClient:
     def __init__(self, key, model):
         self.key, self.model = key, model
         self.requests_made, self.last_latency_ms, self.last_call = 0, 0.0, None
+        self.last_model = None  # the model that answered; a router picks one per call
 
     def complete(self, system, user):
         """One request, never retried here. Return the reply text, or '' if unfinished."""
@@ -122,6 +123,7 @@ class OpenRouterClient:
             OPENROUTER_URL, data=json.dumps(body).encode("utf-8"),
             headers={"Authorization": f"Bearer {self.key}", "Content-Type": "application/json"})
         self.requests_made += 1
+        self.last_model = None
         start = self.last_call = time.monotonic()
         try:
             with urllib.request.urlopen(request, timeout=120) as response:
@@ -134,6 +136,7 @@ class OpenRouterClient:
             self.last_latency_ms = round((time.monotonic() - start) * 1000, 1)
         if "error" in reply:  # some failures arrive with status 200
             raise http_error(reply["error"].get("code"), reply["error"].get("message"))
+        self.last_model = reply.get("model")
         choices = reply.get("choices") or [{}]
         if choices[0].get("finish_reason") != "stop":
             return ""
@@ -145,7 +148,7 @@ class AnthropicClient:
 
     def __init__(self, key, model):
         self.model = model
-        self.requests_made, self.last_latency_ms = 0, 0.0
+        self.requests_made, self.last_latency_ms, self.last_model = 0, 0.0, None
         self.sdk = anthropic.Anthropic(api_key=key, timeout=60.0, max_retries=0)
 
     def complete(self, system, user):
@@ -162,6 +165,7 @@ class AnthropicClient:
             raise ProviderError(f"{type(error).__name__}: {error}") from None
         finally:
             self.last_latency_ms = round((time.monotonic() - start) * 1000, 1)
+        self.last_model = response.model
         if response.stop_reason != "end_turn":  # refusal, cut off, and so on
             return ""
         return "".join(block.text for block in response.content if block.type == "text")

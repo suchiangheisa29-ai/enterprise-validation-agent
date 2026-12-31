@@ -9,6 +9,7 @@ import argparse
 import hashlib
 import json
 import re
+from collections import Counter
 from datetime import date
 from pathlib import Path
 
@@ -91,7 +92,7 @@ class Session:
         self.path.write_text(json.dumps(self.cache, indent=2), encoding="utf-8")
 
     def get(self, key, system, user):
-        """Return {"text", "latency_ms"}, or None if there is no reply to score."""
+        """Return {"text", "latency_ms", "model"}, or None if there is no reply to score."""
         # The fingerprint stops a changed prompt or model from reusing an old reply.
         parts = json.dumps([self.provider, self.model, system, user])
         fingerprint = hashlib.sha256(parts.encode("utf-8")).hexdigest()
@@ -111,7 +112,8 @@ class Session:
             return None
         self.failures_in_a_row = 0
         self.cache[key] = {"fingerprint": fingerprint, "text": text,
-                           "latency_ms": self.client.last_latency_ms}
+                           "latency_ms": self.client.last_latency_ms,
+                           "model": self.client.last_model or "not reported"}
         self.save()
         return self.cache[key]
 
@@ -139,7 +141,8 @@ def get_replies(session, cases, version):
                                 agent.user_message(violation))
         if reply:
             replies.append({"case": case, "violation": violation, "text": reply["text"],
-                            "latency_ms": reply["latency_ms"]})
+                            "latency_ms": reply["latency_ms"],
+                            "model": reply.get("model", "not reported")})
     return replies
 
 
@@ -222,7 +225,7 @@ def judge(session, replies, version):
                           "suggested_fix": result.suggested_fix})
     if not items:
         return {"status": "not run: no valid explanations to judge"}
-    rubric, scores = RUBRIC_PATH.read_text(encoding="utf-8"), []
+    rubric, scores, models = RUBRIC_PATH.read_text(encoding="utf-8"), [], []
     for start in range(0, len(items), JUDGE_BATCH):
         batch = items[start:start + JUDGE_BATCH]
         reply = session.get(f"judge:{version}:{start // JUDGE_BATCH + 1}", rubric,
@@ -233,9 +236,33 @@ def judge(session, replies, version):
         if not parsed:
             return {"status": "failed: judge output was not the required JSON"}
         scores += parsed
+        models.append(reply.get("model", "not reported"))
     means = {c: sum(getattr(s, c) for s in scores) / len(scores) for c in CRITERIA}
-    return {"status": "ok", "count": len(scores), **means,
+    return {"status": "ok", "count": len(scores), "models": models, **means,
             "average": sum(means.values()) / len(means)}
+
+
+# --- which model answered ----------------------------------------------------
+
+MIXED_WARNING = ("**More than one model wrote explanations, so v1 vs v2 differences may "
+                 "come from the model and not the prompt.**")
+
+
+def count_models(names):
+    """'model-a x12, model-b x8'"""
+    return ", ".join(f"{name} x{n}" for name, n in sorted(Counter(names).items()))
+
+
+def model_section(replies, judged):
+    """List the models that really answered, per prompt version and for the judge."""
+    lines = ["| Step | Models that answered |", "|---|---|"]
+    lines += [f"| {v} explanations | {count_models(r['model'] for r in replies[v]) or 'none'} |"
+              for v in VERSIONS]
+    names = [m for result in judged.values() for m in result.get("models", [])]
+    lines.append(f"| Judge calls | {count_models(names) or 'none'} |")
+    if len({r["model"] for v in VERSIONS for r in replies[v]}) > 1:
+        lines += ["", MIXED_WARNING]
+    return "\n".join(lines)
 
 
 # --- report ------------------------------------------------------------------
@@ -248,7 +275,7 @@ LIMITATIONS = [
     "Only 20 cases, one attempt each (no retry, to stay within the request budget), so "
     "one case is worth 5 points.",
     "must_mention is a text match, so a correct paraphrase can be counted as a miss.",
-    "The judge is the same model that wrote the explanations, and it has not been "
+    "The judge is an LLM set by the same settings as the writer, and it has not been "
     "checked against human grades.",
 ]
 
@@ -286,7 +313,7 @@ def judge_section(judged):
     return "\n".join(lines)
 
 
-def render(info, rules, scores, judged):
+def render(info, rules, scores, judged, models):
     flags = [row[0] for row in compare(scores["v1"], scores["v2"]) if row[3] == "REGRESSION"]
     verdict = f"**REGRESSION in: {', '.join(flags)}**" if flags else \
         "No regression on the automated metrics."
@@ -297,7 +324,7 @@ def render(info, rules, scores, judged):
         ["# Eval results", "", *header, "", "## Rules vs ground truth", "",
          format_table(rules), "", "## Explanations: prompt v1 vs v2", "",
          version_section(scores), "", verdict, "", "## LLM judge (1-5)", "",
-         judge_section(judged), "", "## Limitations", "",
+         judge_section(judged), "", *models, "## Limitations", "",
          *[f"- {item}" for item in LIMITATIONS], ""])
 
 
@@ -327,6 +354,7 @@ def run(mock=False, cache_only=False, client=None):
         judged = "Skipped: mock mode has no LLM, and template text is not judged."
 
     used = session.used if session else 0
+    models = ["## Models used", "", model_section(replies, judged), ""] if session else []
     info = [("Date", date.today().isoformat()), ("Provider", provider), ("Model", model),
             ("Mode", "live" if session else "mock (template output, not an LLM)"),
             ("Requests used in this run", f"{used} of {BUDGET}")]
@@ -345,14 +373,16 @@ def run(mock=False, cache_only=False, client=None):
         print("\n".join(session.errors))
 
     for version in VERSIONS:
+        answered = sorted({r.get("model", model) for r in replies[version]})
         db.log_run({
             "input_hash": db.hash_input(CASES_PATH.read_bytes()), "row_count": len(cases),
             "violation_count": len(replies[version]), "not_checked_count": 0,
             "rule_version": RULE_VERSION, "prompt_version": version, "mode": provider,
-            "model": model, "latency_ms": sum(r["latency_ms"] for r in replies[version])})
+            "model": ", ".join(answered) or model,
+            "latency_ms": sum(r["latency_ms"] for r in replies[version])})
     rules = evaluate_rules(ROOT / "data" / "purchase_orders.csv",
                            ROOT / "data" / "ground_truth.csv")
-    return render(info, rules, scores, judged), used
+    return render(info, rules, scores, judged, models), used
 
 
 def main(argv=None):
