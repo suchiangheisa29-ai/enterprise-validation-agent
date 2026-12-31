@@ -1,7 +1,7 @@
 """Strict data shapes shared by the whole app."""
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 RuleId = Literal["R1", "R2", "R3", "R4", "R5", "R6"]
 Severity = Literal["critical", "high", "medium"]
@@ -29,3 +29,12 @@ class NotChecked(StrictModel):
     rule_id: RuleId
     field: str
     reason: str
+
+
+class Explanation(StrictModel):
+    """Plain-language note about one violation. It never changes pass or fail."""
+    record_id: str
+    rule_id: RuleId
+    explanation: str = Field(min_length=1)
+    suggested_fix: str = Field(min_length=1)
+    confidence: float = Field(ge=0, le=1)
