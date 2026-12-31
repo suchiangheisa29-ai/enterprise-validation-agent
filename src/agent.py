@@ -1,10 +1,12 @@
 """Explain violations. Rules have already decided pass/fail; nothing here can change it.
 
-Live mode calls Claude. Mock mode (no API key) fills in plain templates.
+LLM_PROVIDER picks mock (default), openrouter or anthropic. Mock fills in plain templates.
 """
 import json
 import os
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 import anthropic
@@ -14,15 +16,16 @@ from pydantic import ValidationError
 from src.schemas import Explanation
 
 ROOT = Path(__file__).resolve().parents[1]
+PROVIDERS = ["mock", "openrouter", "anthropic"]
 # Sonnet by default: one call per violation makes Opus too costly.
 DEFAULT_MODEL = "claude-sonnet-5-6"
+DEFAULT_OPENROUTER_MODEL = "z-ai/glm-5.3:free"
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+CALL_DELAY = 3.0  # seconds between OpenRouter calls (free tier: 20 per minute)
 MOCK_MODEL = "mock-template"
 DEFAULT_PROMPT = "v2"
 MAX_ATTEMPTS = 2  # first try plus one retry
 MAX_API_ERRORS = 3  # after this many in a row, stop calling the API
-# Errors that will fail the same way for every violation.
-FATAL_ERRORS = (anthropic.AuthenticationError, anthropic.PermissionDeniedError,
-                anthropic.NotFoundError, anthropic.BadRequestError)
 
 # (explanation, suggested fix) per rule, filled from the violation itself.
 TEMPLATES = {
@@ -41,16 +44,25 @@ TEMPLATES = {
 }
 
 
-def get_api_key():
-    """Read the key from .env (or the environment). Return None if there is none."""
+# --- settings ----------------------------------------------------------------
+
+def setting(name, default=""):
+    """Read one value from .env (or the environment)."""
     load_dotenv(ROOT / ".env")
-    return os.getenv("ANTHROPIC_API_KEY", "").strip() or None
+    return os.getenv(name, "").strip() or default
 
 
-def get_model():
-    """CLAUDE_MODEL from .env (or the environment), else the default."""
-    load_dotenv(ROOT / ".env")
-    return os.getenv("CLAUDE_MODEL", "").strip() or DEFAULT_MODEL
+def get_settings():
+    """Return (provider, model, api_key). No key means mock mode."""
+    provider = setting("LLM_PROVIDER", "mock").lower()
+    if provider not in PROVIDERS:
+        raise ValueError(f"LLM_PROVIDER must be one of {', '.join(PROVIDERS)}")
+    if provider == "openrouter" and setting("OPENROUTER_API_KEY"):
+        model = setting("OPENROUTER_MODEL", DEFAULT_OPENROUTER_MODEL)
+        return provider, model, setting("OPENROUTER_API_KEY")
+    if provider == "anthropic" and setting("ANTHROPIC_API_KEY"):
+        return provider, setting("CLAUDE_MODEL", DEFAULT_MODEL), setting("ANTHROPIC_API_KEY")
+    return "mock", MOCK_MODEL, None
 
 
 def load_prompt(version):
@@ -75,25 +87,103 @@ def parse_reply(text, violation):
     return result if same_row else None
 
 
-def ask_claude(client, model, prompt, violation):
-    """One API call. Return the reply text, or '' if the reply did not finish normally."""
-    response = client.messages.create(
-        model=model,
-        max_tokens=4000,
-        system=prompt,
-        output_config={"effort": "low"},
-        messages=[{"role": "user", "content": json.dumps(violation.model_dump(),
-                                                         ensure_ascii=False)}],
-    )
-    if response.stop_reason != "end_turn":  # refusal, cut off, and so on
-        return ""
-    return "".join(block.text for block in response.content if block.type == "text")
+# --- providers ---------------------------------------------------------------
+
+class ProviderError(Exception):
+    """An API call failed. `fatal` means every later call would fail too."""
+
+    def __init__(self, message, fatal=False, rate_limited=False):
+        super().__init__(message)
+        self.fatal = fatal or rate_limited
+        self.rate_limited = rate_limited
 
 
-def explain_one(client, model, prompt, violation):
+def http_error(code, detail):
+    return ProviderError(f"HTTP {code}: {detail}"[:300],
+                         fatal=code in (400, 401, 402, 403, 404), rate_limited=code == 429)
+
+
+class OpenRouterClient:
+    provider = "openrouter"
+
+    def __init__(self, key, model):
+        self.key, self.model = key, model
+        self.requests_made, self.last_latency_ms, self.last_call = 0, 0.0, None
+
+    def complete(self, system, user):
+        """One request, never retried here. Return the reply text, or '' if unfinished."""
+        if self.last_call is not None:
+            time.sleep(max(0.0, CALL_DELAY - (time.monotonic() - self.last_call)))
+        body = {"model": self.model, "temperature": 0, "max_tokens": 6000,
+                "reasoning": {"effort": "low"},
+                "messages": [{"role": "system", "content": system},
+                             {"role": "user", "content": user}]}
+        request = urllib.request.Request(
+            OPENROUTER_URL, data=json.dumps(body).encode("utf-8"),
+            headers={"Authorization": f"Bearer {self.key}", "Content-Type": "application/json"})
+        self.requests_made += 1
+        start = self.last_call = time.monotonic()
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response:
+                reply = json.load(response)
+        except urllib.error.HTTPError as error:
+            raise http_error(error.code, error.read().decode("utf-8", "replace")) from None
+        except (OSError, ValueError) as error:  # network, timeout, bad body
+            raise ProviderError(f"{type(error).__name__}: {error}") from None
+        finally:
+            self.last_latency_ms = round((time.monotonic() - start) * 1000, 1)
+        if "error" in reply:  # some failures arrive with status 200
+            raise http_error(reply["error"].get("code"), reply["error"].get("message"))
+        choices = reply.get("choices") or [{}]
+        if choices[0].get("finish_reason") != "stop":
+            return ""
+        return (choices[0].get("message") or {}).get("content") or ""
+
+
+class AnthropicClient:
+    provider = "anthropic"
+
+    def __init__(self, key, model):
+        self.model = model
+        self.requests_made, self.last_latency_ms = 0, 0.0
+        self.sdk = anthropic.Anthropic(api_key=key, timeout=60.0, max_retries=0)
+
+    def complete(self, system, user):
+        self.requests_made += 1
+        start = time.monotonic()
+        try:
+            response = self.sdk.messages.create(
+                model=self.model, max_tokens=4000, system=system,
+                output_config={"effort": "low"},
+                messages=[{"role": "user", "content": user}])
+        except anthropic.APIStatusError as error:
+            raise http_error(error.status_code, error.message) from None
+        except anthropic.APIError as error:
+            raise ProviderError(f"{type(error).__name__}: {error}") from None
+        finally:
+            self.last_latency_ms = round((time.monotonic() - start) * 1000, 1)
+        if response.stop_reason != "end_turn":  # refusal, cut off, and so on
+            return ""
+        return "".join(block.text for block in response.content if block.type == "text")
+
+
+def make_client():
+    """Return a live client, or None for mock mode."""
+    provider, model, key = get_settings()
+    classes = {"openrouter": OpenRouterClient, "anthropic": AnthropicClient}
+    return classes[provider](key, model) if provider in classes else None
+
+
+# --- explaining --------------------------------------------------------------
+
+def user_message(violation):
+    return json.dumps(violation.model_dump(), ensure_ascii=False)
+
+
+def explain_one(client, prompt, violation):
     """Ask, check, retry once. Return None if both replies are invalid."""
     for _ in range(MAX_ATTEMPTS):
-        result = parse_reply(ask_claude(client, model, prompt, violation), violation)
+        result = parse_reply(client.complete(prompt, user_message(violation)), violation)
         if result:
             return result
     return None
@@ -106,32 +196,29 @@ def explain_violations(violations, prompt_version=DEFAULT_PROMPT, client=None, o
     """
     start = time.perf_counter()
     prompt = load_prompt(prompt_version)
-    if client is None:
-        key = get_api_key()
-        client = anthropic.Anthropic(api_key=key, timeout=60.0) if key else None
-    mode = "live" if client else "mock"
-    model = get_model() if client else MOCK_MODEL
+    client = client or make_client()
 
     explanations, sources, errors, failures_in_a_row, api_off = [], [], [], 0, False
     for number, violation in enumerate(violations, start=1):
         result = None
         if client and not api_off:
             try:
-                result = explain_one(client, model, prompt, violation)
+                result = explain_one(client, prompt, violation)
                 failures_in_a_row = 0
-            except anthropic.APIError as error:
+            except ProviderError as error:
                 failures_in_a_row += 1
-                errors.append(f"{type(error).__name__}: {error}")
-                api_off = isinstance(error, FATAL_ERRORS) or failures_in_a_row >= MAX_API_ERRORS
+                errors.append(str(error))
+                api_off = error.fatal or failures_in_a_row >= MAX_API_ERRORS
         sources.append("llm" if result else "template")
         explanations.append(result or template_explanation(violation))
         if on_progress:
             on_progress(number, len(violations))
 
     metadata = {
-        "mode": mode,
+        "mode": "live" if client else "mock",
+        "provider": client.provider if client else "mock",
+        "model": client.model if client else MOCK_MODEL,
         "prompt_version": prompt_version,
-        "model": model,
         "latency_ms": round((time.perf_counter() - start) * 1000, 1),
         "sources": sources,
         "fallbacks": sources.count("template") if client else 0,

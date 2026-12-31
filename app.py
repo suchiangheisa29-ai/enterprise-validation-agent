@@ -5,13 +5,12 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from eval.run_eval import evaluate_rules, format_table
+from eval.run_eval import RESULTS_PATH, evaluate_rules, format_table
 from src import agent, db
 from src.rules import RULE_VERSION, load_csv, run_all_rules
 
 ROOT = Path(__file__).resolve().parent
 SAMPLE = ROOT / "data" / "purchase_orders.csv"
-RESULTS = ROOT / "eval" / "results.md"
 SEVERITIES = ["critical", "high", "medium"]
 
 
@@ -24,7 +23,7 @@ def validate(data, on_progress=None):
         "input_hash": db.hash_input(data), "row_count": len(table),
         "violation_count": len(violations), "not_checked_count": len(skipped),
         "rule_version": RULE_VERSION, "prompt_version": meta["prompt_version"],
-        "mode": meta["mode"], "model": meta["model"], "latency_ms": meta["latency_ms"],
+        "mode": meta["provider"], "model": meta["model"], "latency_ms": meta["latency_ms"],
     })
     return {"rows": len(table), "violations": violations, "skipped": skipped,
             "explanations": explanations, "meta": meta}
@@ -75,7 +74,7 @@ def show_results(result):
     cards[1].metric("Violations", len(violations))
     cards[2].metric("Not checked", len(result["skipped"]))
     cards[3].metric("Critical", sum(v.severity == "critical" for v in violations))
-    st.caption(f"Mode: {meta['mode']} | model: {meta['model']} | prompt: "
+    st.caption(f"{mode_label(meta['provider'], meta['model'])} | prompt: "
                f"{meta['prompt_version']} | {meta['latency_ms']:.0f} ms")
     if meta["fallbacks"]:
         first_error = meta["errors"][0] if meta["errors"] else "invalid replies"
@@ -100,11 +99,17 @@ def show_results(result):
         st.dataframe(pd.DataFrame([s.model_dump() for s in result["skipped"]]), hide_index=True)
 
 
+def mode_label(provider, model):
+    return "Mode: mock" if provider == "mock" else f"Mode: {provider} / {model}"
+
+
 def validate_tab():
-    if agent.get_api_key():
-        st.info("Live mode: violation details are sent to the Anthropic API for explanation.")
+    provider, model, _ = agent.get_settings()
+    if provider == "mock":
+        st.info("Mode: mock. Explanations come from templates; nothing leaves this machine.")
     else:
-        st.info("Mock mode: no API key found, so explanations come from templates.")
+        st.info(f"{mode_label(provider, model)}. Violation details are sent to this "
+                "provider, one request per violation.")
     upload = st.file_uploader("Upload a purchase-order CSV", type="csv")
     if upload is not None and st.button("Validate upload"):
         run_and_store(upload.getvalue())
@@ -115,10 +120,10 @@ def validate_tab():
 
 
 def evals_tab():
-    if RESULTS.exists():
-        st.markdown(RESULTS.read_text(encoding="utf-8"))
+    if RESULTS_PATH.exists():
+        st.markdown(RESULTS_PATH.read_text(encoding="utf-8"))
         return
-    st.info("Eval harness coming in Block C.")
+    st.info("No eval results yet. Run: python -m eval.run_eval")
     st.write("Current rule scores on the sample data, computed now:")
     st.markdown(format_table(evaluate_rules(SAMPLE, ROOT / "data" / "ground_truth.csv")))
 

@@ -38,3 +38,11 @@ class Explanation(StrictModel):
     explanation: str = Field(min_length=1)
     suggested_fix: str = Field(min_length=1)
     confidence: float = Field(ge=0, le=1)
+
+
+class JudgeScore(StrictModel):
+    """The LLM judge's marks for one explanation."""
+    case_id: str
+    accuracy: int = Field(ge=1, le=5)
+    clarity: int = Field(ge=1, le=5)
+    actionability: int = Field(ge=1, le=5)

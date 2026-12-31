@@ -5,15 +5,15 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from src import agent, db
+from eval import run_eval
+from src import db
 
 APP = str(Path(__file__).resolve().parents[1] / "app.py")
 
 
 @pytest.fixture
-def page(monkeypatch, tmp_path):
-    monkeypatch.setattr(agent, "get_api_key", lambda: None)  # never spend money in tests
-    monkeypatch.setattr(db, "DB_PATH", tmp_path / "runs.db")
+def page(monkeypatch, tmp_path):  # conftest.py already forces mock mode
+    monkeypatch.setattr(run_eval, "RESULTS_PATH", tmp_path / "results.md")
     return AppTest.from_file(APP, default_timeout=60).run()
 
 
@@ -44,6 +44,23 @@ def test_upload_with_missing_columns_shows_clear_error(page):
     assert "Missing columns" in message and "gstin" in message and "total" in message
 
 
+def test_banner_shows_mock_mode(page):
+    assert any(info.value.startswith("Mode: mock") for info in page.info)
+
+
+def test_banner_shows_provider_and_model(page, monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "openrouter")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    page.run()
+    assert any("Mode: openrouter / z-ai/glm-5.3:free" in info.value for info in page.info)
+
+
 def test_evals_tab_without_results_shows_live_rule_table(page):
-    assert "Block C" in " ".join(info.value for info in page.info)
+    assert any("No eval results yet" in info.value for info in page.info)
     assert any("Precision" in block.value for block in page.markdown)
+
+
+def test_evals_tab_shows_results_file(page):
+    run_eval.RESULTS_PATH.write_text("# Saved results", encoding="utf-8")
+    page.run()
+    assert any("Saved results" in block.value for block in page.markdown)

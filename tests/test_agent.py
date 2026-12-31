@@ -1,9 +1,6 @@
 import json
 import sqlite3
-from types import SimpleNamespace
 
-import anthropic
-import httpx2
 import pytest
 from pydantic import ValidationError
 
@@ -17,26 +14,18 @@ GOOD = {"record_id": "ROW-001", "rule_id": "R2", "explanation": "No vendor.",
 
 
 class FakeClient:
-    """Stands in for the Anthropic client. Gives back the replies in order."""
+    """Stands in for a provider client. Gives back the replies in order."""
+    provider, model, last_latency_ms = "fake", "fake-model", 5.0
 
-    def __init__(self, *replies, stop_reason="end_turn"):
-        self.replies, self.stop_reason, self.calls = list(replies), stop_reason, []
-        self.messages = self
+    def __init__(self, *replies):
+        self.replies, self.calls = list(replies), []
 
-    def create(self, **request):
-        self.calls.append(request)
+    def complete(self, system, user):
+        self.calls.append(user)
         reply = self.replies[min(len(self.calls), len(self.replies)) - 1]
         if isinstance(reply, Exception):
             raise reply
-        return SimpleNamespace(stop_reason=self.stop_reason,
-                               content=[SimpleNamespace(type="text", text=reply)])
-
-
-@pytest.fixture(autouse=True)
-def ignore_local_env(monkeypatch):
-    """A developer's own .env must not change the test results."""
-    monkeypatch.setattr(agent, "load_dotenv", lambda *args: None)
-    monkeypatch.delenv("CLAUDE_MODEL", raising=False)
+        return reply
 
 
 def run(client, violations=(VIOLATION,)):
@@ -44,20 +33,10 @@ def run(client, violations=(VIOLATION,)):
 
 
 def test_valid_explanation_passes():
-    client = FakeClient(json.dumps(GOOD))
-    (result,), meta = run(client)
+    (result,), meta = run(FakeClient(json.dumps(GOOD)))
     assert result == Explanation(**GOOD)
     assert meta["sources"] == ["llm"] and meta["mode"] == "live" and meta["fallbacks"] == 0
-    assert client.calls[0]["model"] == meta["model"] == "claude-sonnet-5-6"
-
-
-@pytest.mark.parametrize("setting,used", [("claude-haiku-5-5", "claude-haiku-5-5"),
-                                          ("   ", "claude-sonnet-5-6")])
-def test_model_comes_from_claude_model(monkeypatch, setting, used):
-    monkeypatch.setenv("CLAUDE_MODEL", setting)
-    client = FakeClient(json.dumps(GOOD))
-    _, meta = run(client)
-    assert client.calls[0]["model"] == meta["model"] == used
+    assert (meta["provider"], meta["model"]) == ("fake", "fake-model")
 
 
 def test_invalid_json_retries_once_then_uses_template():
@@ -89,21 +68,45 @@ def test_bad_values_fall_back(change):
     assert meta["sources"] == ["template"]
 
 
-def test_unfinished_reply_falls_back():
-    _, meta = run(FakeClient(json.dumps(GOOD), stop_reason="refusal"))
-    assert meta["sources"] == ["template"]
-
-
-def test_bad_key_stops_further_calls():
-    response = httpx2.Response(401, request=httpx2.Request("POST", "http://localhost"))
-    client = FakeClient(anthropic.AuthenticationError("bad key", response=response, body=None))
+@pytest.mark.parametrize("code", [401, 429])
+def test_fatal_error_stops_further_calls(code):
+    client = FakeClient(agent.http_error(code, "nope"))
     results, meta = run(client, [VIOLATION] * 3)
     assert len(client.calls) == 1 and len(results) == 3 and meta["fallbacks"] == 3
-    assert "AuthenticationError" in meta["errors"][0]
+    assert str(code) in meta["errors"][0]
 
 
-def test_mock_mode_is_default_without_a_key(monkeypatch):
-    monkeypatch.setattr(agent, "get_api_key", lambda: None)
+@pytest.mark.parametrize("env,expected", [
+    ({}, "mock"),
+    ({"OPENROUTER_API_KEY": "k", "ANTHROPIC_API_KEY": "k"}, "mock"),
+    ({"LLM_PROVIDER": "openrouter"}, "mock"),
+    ({"LLM_PROVIDER": "openrouter", "OPENROUTER_API_KEY": "k"}, "openrouter"),
+    ({"LLM_PROVIDER": "anthropic", "ANTHROPIC_API_KEY": "k"}, "anthropic"),
+    ({"LLM_PROVIDER": "mock", "OPENROUTER_API_KEY": "k"}, "mock")])
+def test_provider_selection(monkeypatch, env, expected):
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    assert agent.get_settings()[0] == expected
+
+
+@pytest.mark.parametrize("provider,variable,default", [
+    ("openrouter", "OPENROUTER_MODEL", "z-ai/glm-5.3:free"),
+    ("anthropic", "CLAUDE_MODEL", "claude-sonnet-5-6")])
+def test_model_setting(monkeypatch, provider, variable, default):
+    monkeypatch.setenv("LLM_PROVIDER", provider)
+    monkeypatch.setenv(f"{provider.upper()}_API_KEY", "k")
+    assert agent.get_settings()[1] == default
+    monkeypatch.setenv(variable, "other-model")
+    assert agent.get_settings()[1] == "other-model"
+
+
+def test_unknown_provider_is_rejected(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+    with pytest.raises(ValueError, match="LLM_PROVIDER"):
+        agent.get_settings()
+
+
+def test_mock_mode_is_default_without_a_key():
     (result,), meta = agent.explain_violations([VIOLATION])
     assert meta["mode"] == "mock" and meta["model"] == agent.MOCK_MODEL
     assert "vendor='N/A'" in result.explanation and result.confidence == 0.0

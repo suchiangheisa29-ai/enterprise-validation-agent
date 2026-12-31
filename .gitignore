@@ -6,3 +6,5 @@ __pycache__/
 *.db
 .claude/
 data/runs.db
+eval/cache.json
+eval/results_mock.md

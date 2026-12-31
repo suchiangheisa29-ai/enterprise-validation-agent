@@ -1,0 +1,351 @@
+[
+  {
+    "case_id": "C01",
+    "record_id": "ROW-002",
+    "rule_id": "R1",
+    "violation": {
+      "record_id": "ROW-002",
+      "rule_id": "R1",
+      "severity": "high",
+      "field": "po_id",
+      "evidence": "po_id='PO-1001'",
+      "expected": "a PO ID not used before",
+      "actual": "PO-1001 already used by ROW-001"
+    },
+    "must_mention": [
+      "PO-1001"
+    ]
+  },
+  {
+    "case_id": "C02",
+    "record_id": "ROW-010",
+    "rule_id": "R1",
+    "violation": {
+      "record_id": "ROW-010",
+      "rule_id": "R1",
+      "severity": "high",
+      "field": "po_id",
+      "evidence": "po_id='PO-1001'",
+      "expected": "a PO ID not used before",
+      "actual": "PO-1001 already used by ROW-001"
+    },
+    "must_mention": [
+      "PO-1001"
+    ]
+  },
+  {
+    "case_id": "C03",
+    "record_id": "ROW-086",
+    "rule_id": "R1",
+    "violation": {
+      "record_id": "ROW-086",
+      "rule_id": "R1",
+      "severity": "high",
+      "field": "po_id",
+      "evidence": "po_id='PO-1045'",
+      "expected": "a PO ID not used before",
+      "actual": "PO-1045 already used by ROW-045"
+    },
+    "must_mention": [
+      "PO-1045"
+    ]
+  },
+  {
+    "case_id": "C04",
+    "record_id": "ROW-138",
+    "rule_id": "R1",
+    "violation": {
+      "record_id": "ROW-138",
+      "rule_id": "R1",
+      "severity": "high",
+      "field": "po_id",
+      "evidence": "po_id=' PO-1084  '",
+      "expected": "a PO ID not used before",
+      "actual": "PO-1084 already used by ROW-084"
+    },
+    "must_mention": [
+      "PO-1084"
+    ]
+  },
+  {
+    "case_id": "C05",
+    "record_id": "ROW-005",
+    "rule_id": "R2",
+    "violation": {
+      "record_id": "ROW-005",
+      "rule_id": "R2",
+      "severity": "high",
+      "field": "vendor",
+      "evidence": "vendor='null'",
+      "expected": "a vendor name",
+      "actual": "missing"
+    },
+    "must_mention": [
+      "vendor"
+    ]
+  },
+  {
+    "case_id": "C06",
+    "record_id": "ROW-034",
+    "rule_id": "R2",
+    "violation": {
+      "record_id": "ROW-034",
+      "rule_id": "R2",
+      "severity": "high",
+      "field": "vendor",
+      "evidence": "vendor='N/A'",
+      "expected": "a vendor name",
+      "actual": "missing"
+    },
+    "must_mention": [
+      "vendor"
+    ]
+  },
+  {
+    "case_id": "C07",
+    "record_id": "ROW-056",
+    "rule_id": "R2",
+    "violation": {
+      "record_id": "ROW-056",
+      "rule_id": "R2",
+      "severity": "high",
+      "field": "vendor",
+      "evidence": "vendor='   '",
+      "expected": "a vendor name",
+      "actual": "missing"
+    },
+    "must_mention": [
+      "vendor"
+    ]
+  },
+  {
+    "case_id": "C08",
+    "record_id": "ROW-064",
+    "rule_id": "R2",
+    "violation": {
+      "record_id": "ROW-064",
+      "rule_id": "R2",
+      "severity": "high",
+      "field": "vendor",
+      "evidence": "vendor='N/A'",
+      "expected": "a vendor name",
+      "actual": "missing"
+    },
+    "must_mention": [
+      "vendor"
+    ]
+  },
+  {
+    "case_id": "C09",
+    "record_id": "ROW-002",
+    "rule_id": "R3",
+    "violation": {
+      "record_id": "ROW-002",
+      "rule_id": "R3",
+      "severity": "medium",
+      "field": "gstin",
+      "evidence": "gstin='14YICCW9891I1Z'",
+      "expected": "15 characters, e.g. 27ABCDE1234F1Z5",
+      "actual": "14YICCW9891I1Z"
+    },
+    "must_mention": [
+      "GSTIN"
+    ]
+  },
+  {
+    "case_id": "C10",
+    "record_id": "ROW-015",
+    "rule_id": "R3",
+    "violation": {
+      "record_id": "ROW-015",
+      "rule_id": "R3",
+      "severity": "medium",
+      "field": "gstin",
+      "evidence": "gstin='ABQJJFG1169T1ZK'",
+      "expected": "15 characters, e.g. 27ABCDE1234F1Z5",
+      "actual": "ABQJJFG1169T1ZK"
+    },
+    "must_mention": [
+      "GSTIN"
+    ]
+  },
+  {
+    "case_id": "C11",
+    "record_id": "ROW-101",
+    "rule_id": "R3",
+    "violation": {
+      "record_id": "ROW-101",
+      "rule_id": "R3",
+      "severity": "medium",
+      "field": "gstin",
+      "evidence": "gstin=''",
+      "expected": "15 characters, e.g. 27ABCDE1234F1Z5",
+      "actual": "missing"
+    },
+    "must_mention": [
+      "GSTIN"
+    ]
+  },
+  {
+    "case_id": "C12",
+    "record_id": "ROW-031",
+    "rule_id": "R4",
+    "violation": {
+      "record_id": "ROW-031",
+      "rule_id": "R4",
+      "severity": "high",
+      "field": "total",
+      "evidence": "qty='48', unit_price='₹229.62', total='12021.76'",
+      "expected": "11021.76",
+      "actual": "12021.76"
+    },
+    "must_mention": [
+      "12021.76",
+      "11021.76"
+    ]
+  },
+  {
+    "case_id": "C13",
+    "record_id": "ROW-068",
+    "rule_id": "R4",
+    "violation": {
+      "record_id": "ROW-068",
+      "rule_id": "R4",
+      "severity": "high",
+      "field": "total",
+      "evidence": "qty='168', unit_price='₹1,852.56', total='312230.08'",
+      "expected": "311230.08",
+      "actual": "312230.08"
+    },
+    "must_mention": [
+      "312230.08",
+      "311230.08"
+    ]
+  },
+  {
+    "case_id": "C14",
+    "record_id": "ROW-097",
+    "rule_id": "R4",
+    "violation": {
+      "record_id": "ROW-097",
+      "rule_id": "R4",
+      "severity": "high",
+      "field": "total",
+      "evidence": "qty='72', unit_price='₹1,231.75', total='89,686.00'",
+      "expected": "88686.00",
+      "actual": "89686.00"
+    },
+    "must_mention": [
+      "89686.00",
+      "88686.00"
+    ]
+  },
+  {
+    "case_id": "C15",
+    "record_id": "ROW-008",
+    "rule_id": "R5",
+    "violation": {
+      "record_id": "ROW-008",
+      "rule_id": "R5",
+      "severity": "medium",
+      "field": "delivery_date",
+      "evidence": "order_date='24-06-2026', delivery_date='06/06/2026'",
+      "expected": "on or after 2026-06-24",
+      "actual": "2026-06-06"
+    },
+    "must_mention": [
+      "delivery",
+      "order"
+    ]
+  },
+  {
+    "case_id": "C16",
+    "record_id": "ROW-053",
+    "rule_id": "R5",
+    "violation": {
+      "record_id": "ROW-053",
+      "rule_id": "R5",
+      "severity": "medium",
+      "field": "delivery_date",
+      "evidence": "order_date='Jun 29, 2026', delivery_date='13/06/2026'",
+      "expected": "on or after 2026-06-29",
+      "actual": "2026-06-13"
+    },
+    "must_mention": [
+      "delivery",
+      "order"
+    ]
+  },
+  {
+    "case_id": "C17",
+    "record_id": "ROW-095",
+    "rule_id": "R5",
+    "violation": {
+      "record_id": "ROW-095",
+      "rule_id": "R5",
+      "severity": "medium",
+      "field": "delivery_date",
+      "evidence": "order_date='25-09-2026', delivery_date='2026-09-20'",
+      "expected": "on or after 2026-09-25",
+      "actual": "2026-09-20"
+    },
+    "must_mention": [
+      "delivery",
+      "order"
+    ]
+  },
+  {
+    "case_id": "C18",
+    "record_id": "ROW-046",
+    "rule_id": "R6",
+    "violation": {
+      "record_id": "ROW-046",
+      "rule_id": "R6",
+      "severity": "critical",
+      "field": "approved_by",
+      "evidence": "total='1119536.88', approved_by=''",
+      "expected": "an approver for orders above 500000",
+      "actual": "no approver on 1119536.88"
+    },
+    "must_mention": [
+      "approv",
+      "1119536.88"
+    ]
+  },
+  {
+    "case_id": "C19",
+    "record_id": "ROW-077",
+    "rule_id": "R6",
+    "violation": {
+      "record_id": "ROW-077",
+      "rule_id": "R6",
+      "severity": "critical",
+      "field": "approved_by",
+      "evidence": "total='735798.63', approved_by=''",
+      "expected": "an approver for orders above 500000",
+      "actual": "no approver on 735798.63"
+    },
+    "must_mention": [
+      "approv",
+      "735798.63"
+    ]
+  },
+  {
+    "case_id": "C20",
+    "record_id": "ROW-125",
+    "rule_id": "R6",
+    "violation": {
+      "record_id": "ROW-125",
+      "rule_id": "R6",
+      "severity": "critical",
+      "field": "approved_by",
+      "evidence": "total='1746941.80', approved_by=''",
+      "expected": "an approver for orders above 500000",
+      "actual": "no approver on 1746941.80"
+    },
+    "must_mention": [
+      "approv",
+      "1746941.80"
+    ]
+  }
+]

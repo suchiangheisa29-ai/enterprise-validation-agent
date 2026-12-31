@@ -16,7 +16,9 @@ explain violations with an LLM, and measure accuracy with an eval harness.
     python -m venv .venv; .venv\Scripts\python -m pip install -r requirements.txt
     .venv\Scripts\python data\generate_data.py
     .venv\Scripts\python -m pytest -q
-    .venv\Scripts\python -m eval.run_eval
+    .venv\Scripts\python -m eval.run_eval --mock   (no API calls)
+    .venv\Scripts\python -m eval.run_eval          (live if a provider and key are set)
+    .venv\Scripts\python -m eval.run_eval --cache-only
     .venv\Scripts\python -m streamlit run app.py
 
 ## Done: Block A
@@ -44,7 +46,7 @@ spec, not real-world accuracy. Say this in the README.
 ## Done: Block B
 - `src/agent.py`: `explain_violations()` returns `(explanations, metadata)`.
   Effort low, one call per violation. Invalid reply:
-  retry once, then template. Mock mode when there is no `ANTHROPIC_API_KEY`.
+  retry once, then template. See Block C for providers.
   Stops calling after a fatal API error or 3 errors in a row.
 - Template explanations have confidence 0.0; UI and report show it blank.
 - `src/db.py`: one row per run in `data/runs.db`; latency_ms covers explanations.
@@ -55,6 +57,21 @@ spec, not real-world accuracy. Say this in the README.
 - No structured outputs on purpose, so Block C can compare v1 and v2 validity.
   No server-side refusal fallback; a refusal uses the template.
 
+## Done: Block C
+- `LLM_PROVIDER` = mock (default) | openrouter | anthropic; no key means mock.
+  OpenRouter uses stdlib urllib, `z-ai/glm-5.3:free`, 3 s between calls.
+- `eval/run_eval.py`: rules P/R/F1, 20 cases x v1 and v2, judge in 4 batches,
+  at most 44 requests, one attempt per case. Replies cached in `eval/cache.json`
+  (gitignored). HTTP 429 stops the run; a rerun resumes from the cache.
+- `--mock` never overwrites live results (writes `results_mock.md`).
+- 88 tests; `tests/conftest.py` blocks `.env` and real API calls.
+- Live eval NOT complete: on 2026-12-31 the first request got HTTP 429
+  (upstream limit on the free model). No explanation or judge scores exist yet.
+
+## Open issue
+- In openrouter mode the app makes one call per violation (61 on the sample),
+  more than the 50/day free limit. Use mock mode in the app until capped.
+
 ## Next
-- Block C: full eval harness, `eval/test_cases.json`, `eval/results.md`, Evals tab.
+- Get one complete live eval, then commit results.
 - Block D: README, resume bullets, interview script.
